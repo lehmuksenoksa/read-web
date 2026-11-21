@@ -2,6 +2,7 @@
 // place saved to the book's sync file a few seconds after the last page turn. Quiet for an office
 // (WEB.md): no title on the page, only the percentage; the browser tab says "Read: <title>".
 
+import { PAGE_CSS } from "./pageRules";
 import { EpubNavigator, EpubPreferences, type EpubNavigatorListeners } from "@readium/navigator";
 import { Locator, LocatorLocations } from "@readium/shared";
 import { ChapterEdge, touchOnward, type Ends } from "./chapterEdge";
@@ -980,6 +981,8 @@ export async function showReader(root: HTMLElement, props: ReaderProps): Promise
           resources: [/.*/],
           prepend: [
             { as: "link", rel: "stylesheet", blob: new Blob([font.css], { type: "text/css" }), target: "head" },
+            // A word longer than a line breaks at the margin (report #139).
+            { as: "link", rel: "stylesheet", blob: new Blob([PAGE_CSS], { type: "text/css" }), target: "head" },
             // Office: the chapter stays hidden until it's been made quiet.
             ...(mountedQuiet ? [{ as: "script" as const, blob: new Blob([QUIET_BOOK_HIDE], { type: "text/javascript" }), target: "head" as const }] : []),
           ],
