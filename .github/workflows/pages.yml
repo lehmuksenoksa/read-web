@@ -17,7 +17,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Pinned (2026-12-11): ubuntu-latest became 26.04, which Playwright 1.56 can't install Chromium on,
+    # and every deploy since 2026-10-29 stopped there.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
