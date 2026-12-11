@@ -7,6 +7,7 @@ import { beforeUpload, bookInfo, bookPath, contentHash, isEpubName, thumbnail, t
 import { choose, chosenCoverBytes, coverPath, hasChosen, largeCover, loadChosenCovers, loadSharpCovers } from "./covers";
 import { bookByline } from "./home";
 import { createHome, showSharpCover } from "./homeView";
+import { newestRead, type Arrival } from "./arrival";
 import { contentsRemembered, CONTENTS_KEY, LAST_PLACE_KEY, lastPlaceText, parseLastPlace, type LastPlace } from "./lastPlace";
 import { booksToFetch, furthest, furthestRead, libraryBooks, markedBook, placesOf, readAt, stillKnown, titleFromFileName, withSyncTimes, type IndexEntry, type KnownProgress, type LibraryBook } from "./library";
 import { shown, type Setup } from "./looks";
@@ -703,28 +704,68 @@ async function showApp() {
     }
   };
 
-  /** At the start, where this browser was: a book or serial at its place, else the Library (WEB.md → One app). */
+  /**
+   * At the start (2026-12-11): the book or serial read most recently on any device, so Read.web goes
+   * on with what's open on the phone; with nothing read anywhere, where this browser was (WEB.md →
+   * One app), else the Library. The serials (kept, then from Dropbox) are read for it too.
+   */
   let restored = false;
+  let arrivedAt: string | null = null;
+  /** The Library chosen by hand before the arrival: it stays. */
+  let leftArrival = false;
+  const newestNow = (): Arrival | null =>
+    newestRead(books.map(b => ({ ...marked(b), lastRead: readAt(b, known.get(b.id)) })), serialsNow() ?? []);
+  const openArrival = (target: Arrival): boolean => {
+    if (target.kind === "book") {
+      const book = bookById(target.id);
+      if (!book) return false;
+      arrivedAt = book.id;
+      void openBook(book);
+      return true;
+    }
+    const x = serialsNow()?.find(s => s.id === target.id);
+    if (!x) return false;
+    arrivedAt = x.id;
+    void openSerialNow(x);
+    return true;
+  };
   const restore = (final: boolean) => {
     if (restored || currentId) return;
-    const place = lastPlace();
-    if (place.kind === "book") {
-      const book = bookById(place.id);
-      // Not in the Library as kept: once Dropbox's is read, or the Library.
-      if (!book && !final) return;
+    if (leftArrival) { restored = true; return; }
+    // The serials as kept come in at once; Dropbox's after.
+    const serialsRead = loadSerials();
+    const newest = newestNow();
+    if (newest && openArrival(newest)) {
       restored = true;
-      if (book) void openBook(book);
-      else showLibrary(setup.home.tab);
-    } else if (place.kind === "serial") {
-      restored = true;
-      void loadSerials().then(() => {
-        const x = serialsNow()?.find(s => s.id === place.id);
-        if (currentId) return;
-        if (x) void openSerialNow(x);
-        else showLibrary("serials");
-      });
     } else {
-      restored = true;
+      const place = lastPlace();
+      if (place.kind === "book") {
+        const book = bookById(place.id);
+        // Not in the Library as kept: once Dropbox's is read, or the Library.
+        if (!book && !final) return;
+        restored = true;
+        if (book) void openBook(book);
+        else showLibrary(setup.home.tab);
+      } else if (place.kind === "serial") {
+        restored = true;
+        void serialsRead.then(() => {
+          const x = serialsNow()?.find(s => s.id === place.id);
+          if (currentId) return;
+          if (x) void openSerialNow(x);
+          else showLibrary("serials");
+        });
+      } else {
+        restored = true;
+      }
+    }
+    // Once Dropbox's Library and serials are read: something read since on a phone takes the page,
+    // unless another book was picked here meanwhile.
+    if (final) {
+      void serialsRead.then(() => {
+        const now = newestNow();
+        if (!now || now.id === currentId || screen !== "reader" || leftArrival || (currentId !== null && currentId !== arrivedAt)) return;
+        openArrival(now);
+      });
     }
   };
 
@@ -864,7 +905,7 @@ async function showApp() {
       home?.render();
       showTitle();
     },
-    showLibrary,
+    showLibrary: side => { leftArrival = true; showLibrary(side); },
     readFile: async file => {
       const bytes = new Uint8Array(await file.arrayBuffer());
       let info: BookInfo | null = null;

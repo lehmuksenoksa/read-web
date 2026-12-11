@@ -347,6 +347,15 @@ export async function showReader(root: HTMLElement, props: ReaderProps): Promise
     const chapter = book?.titles.get(other.href.split("#")[0]) ?? (typeof located === "string" ? located : null);
     return chapter ? chapterPlace(chapter, other.progression) : null;
   };
+  /**
+   * At an opening, another device further on: Read.web goes there without asking (2026-12-11, the
+   * user: it's used rarely, to go on where the phone is), unless a page was turned meanwhile; then
+   * it asks, as before. Going there saves nothing until a page is turned.
+   */
+  const follow = (other: Position) => {
+    if (moved) return ask(other);
+    goThere(other, true);
+  };
   const ask = (other: Position) => {
     prompt.replaceChildren(
       h("span", {}, furtherOnText(other, serialPlaceOf(other))),
@@ -1059,21 +1068,21 @@ export async function showReader(root: HTMLElement, props: ReaderProps): Promise
       if (!(await mount(pastCaughtUp(Locator.deserialize(kept.locator) ?? null)))) tell("Couldn't find your place in this book.");
       void syncRead.then(file => {
         if (closed) return;
-        const next = afterKeptOpening(withCurrent(file), id, kept, moved, dismissedAt, placeOrder());
+        const next = afterKeptOpening(withCurrent(file), id, kept, moved, null, placeOrder());
         if (next.moveTo) goThere(next.moveTo, true);
         // Started over on a phone (Mark as unread): back to the start, and this browser forgets its place.
         if (next.restart) startOver(file);
         // A chapter picked to open at: no question about another device's place.
-        if (next.ask && !props.startAt) ask(next.ask);
+        if (next.ask && !props.startAt) follow(next.ask);
       }).catch(() => undefined);
     } else {
       const file = await syncRead;
       savedAt = Math.max(resetAt(file), file?.positions?.[WEB_DEVICE_ID]?.timestamp ?? 0);
-      const plan = openingPlan(file, dismissedAt, placeOrder());
+      const plan = openingPlan(file, null, placeOrder());
       if (plan.start) void keepValue(`place:${id}`, plan.start);
       const saved = pastCaughtUp(plan.start ? Locator.deserialize(plan.start.locator) ?? null : null);
       if (!(await mount(saved))) tell("Couldn't find your place in this book.");
-      if (plan.ask && !props.startAt) ask(plan.ask);
+      if (plan.ask && !props.startAt) follow(plan.ask);
     }
     if (props.startAt) jump(props.startAt);
   } catch (e) {

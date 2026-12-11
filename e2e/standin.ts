@@ -1,6 +1,7 @@
 // A stand-in Dropbox for the smoke test: two books (the fixture EPUB), one serial with its chapters
 // in Dropbox, Web's setup file. Reads answer from memory; writes are kept for the test to look at.
 import { readFileSync } from "node:fs";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 const EPUB = readFileSync(new URL("./fixtures/test.epub", import.meta.url));
@@ -66,7 +67,8 @@ export async function standIn(page: Page, home: boolean): Promise<StandIn> {
   for (const c of chapters) files[`/Apps/Read/Sync/chapters/${SERIAL}/${c.id}.xhtml`] = chapterPage(c.title);
 
   const result: StandIn = { uploads: [], errors: [], downloads: [], files };
-  page.on("console", m => { if (m.type() === "error" && !m.text().includes("409")) result.errors.push(m.text()); });
+  // The test book's chapter 1 carries an inline handler on purpose; Chromium now reports its block (2026-12-11), which is the point.
+  page.on("console", m => { if (m.type() === "error" && !m.text().includes("409") && !m.text().startsWith("Executing inline event handler violates")) result.errors.push(m.text()); });
   page.on("pageerror", e => result.errors.push(`pageerror: ${e.message}`));
   const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS", "access-control-expose-headers": "Dropbox-API-Result" };
   // The content hash follows the text, so a file written since reads as changed (serials kept in the browser).
@@ -125,4 +127,13 @@ export async function pageText(page: Page): Promise<string> {
     }
   }
   return "";
+}
+
+/**
+ * Read.web arrives in the book or serial read most recently on any device (2026-12-11); a test that
+ * starts from the Library waits for that, then goes to the Library from the bar's wordmark.
+ */
+export async function toTheLibrary(page: Page): Promise<void> {
+  await expect.poll(() => pageText(page), { timeout: 30_000 }).not.toBe("");
+  await page.click(".hmark .lib");
 }

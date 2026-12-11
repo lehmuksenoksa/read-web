@@ -2,7 +2,7 @@
 // the unit tests can't: the Library drawn, a book and a serial opened and read, the place saved.
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { DONE, EMMA, pageText, SERIAL, standIn, type StandIn } from "./standin";
+import { DONE, EMMA, pageText, SERIAL, standIn, toTheLibrary, type StandIn } from "./standin";
 
 /** Longer than the reader waits before it saves a place (UPLOAD_DELAY_MS). */
 const UPLOAD_WAIT_MS = 4500;
@@ -30,6 +30,7 @@ const awayAndBack = (page: Page) => page.evaluate(async () => {
 test("Office: the Library, a book, Contents, the place saved", async ({ page }) => {
   const dropbox = await standIn(page, false);
   await page.goto("./");
+  await toTheLibrary(page);
   await expect(page.locator(".hmark")).toHaveText(/Library\s*&\s*Serials/);
   await expect(page.locator(".home .tbl .tr[data-id]")).toHaveCount(2);
   await expect(page.locator(".hhead > .hcont")).toContainText("Continue");
@@ -55,6 +56,7 @@ test("Office: the Library, a book, Contents, the place saved", async ({ page }) 
 test("Home: Covers, Serials, a serial read, the place saved", async ({ page }) => {
   const dropbox = await standIn(page, true);
   await page.goto("./");
+  await toTheLibrary(page);
   // The curated page (2026-10-16): Reading now is the book in progress; Katabasis, never opened, is
   // recently added; All has the series as one cover.
   await expect(page.locator(".cur-now .cur-title")).toHaveText("Emma");
@@ -155,6 +157,7 @@ for (const home of [true, false]) {
   test(`${home ? "Home" : "Office"}: the bar and Continue say who and where (2026-10-25)`, async ({ page }) => {
     const dropbox = await standIn(page, home);
     await page.goto("./");
+    await toTheLibrary(page);
     const more = page.locator(".hhead > .hcont .kr");
     // Continue: a book with its author (Office's Library; Home's has Reading now instead).
     if (!home) await expect(more).toHaveText("· Jane Austen · Chapter 2 · 43%");
@@ -182,6 +185,7 @@ test("a narrow window: Details fits, Continue at the foot", async ({ page }) => 
   await page.setViewportSize({ width: 820, height: 900 });
   const dropbox = await standIn(page, false);
   await page.goto("./");
+  await toTheLibrary(page);
   await expect(page.locator(".home .tbl")).toBeVisible();
   // The table is drawn again as the sync files' progress comes in: measured until it's there and fits.
   await expect.poll(() => page.evaluate(() => { const r = document.querySelector(".home .tbl")?.getBoundingClientRect(); return r ? r.right : Infinity; })).toBeLessThanOrEqual(820);
@@ -193,6 +197,7 @@ test("a narrow window: Details fits, Continue at the foot", async ({ page }) => 
 test("Office: the book's panel: the title edited in place, the devices, Mark as read", async ({ page }) => {
   const dropbox = await standIn(page, false);
   await page.goto("./");
+  await toTheLibrary(page);
   await expect(page.locator(`.home .tr[data-id="${EMMA}"]`)).toContainText("43%");
   await page.click(`.home .tr[data-id="${EMMA}"] .td:nth-child(1)`);
   // One line: the furthest place; a click shows the devices.
@@ -229,6 +234,7 @@ test("Office: the book's panel: the title edited in place, the devices, Mark as 
 test("Serials kept in the browser: shown at once on the next visit, only changed files read again", async ({ page }) => {
   const dropbox = await standIn(page, true);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(".hmark .ser");
   await expect(page.locator(`.scard[data-sid="${SERIAL}"] .lines .nwt`)).toHaveText("Chapter 215: Scale");
   await page.waitForTimeout(1500); // kept in the browser
@@ -246,6 +252,7 @@ test("Serials kept in the browser: shown at once on the next visit, only changed
 test("a jump counts once you read on, and ‹ Back returns to your place", async ({ page }) => {
   const dropbox = await standIn(page, true);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(".hmark .ser");
   await page.click(`.scard[data-sid="${SERIAL}"]`);
   await page.click(".hpanel .chap .chl:has-text('Chapter 214')");
@@ -271,6 +278,7 @@ test("‹ Back to … closes with ×, and goes once you've scrolled on (2026-10-
   await page.setViewportSize({ width: 900, height: 420 });
   const dropbox = await standIn(page, true);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(".hmark .ser");
   await page.click(`.scard[data-sid="${SERIAL}"]`);
   await page.click(".hpanel .chap .chl:has-text('Chapter 214')");
@@ -305,6 +313,7 @@ test("Furthest read: the bar's menu goes there or says you're there, and sets it
   test.setTimeout(90_000);
   const dropbox = await standIn(page, true);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(".cur-go");
   await expect.poll(() => pageText(page), { timeout: 30_000 }).toContain("truth universally acknowledged");
   const prompt = page.locator(".msg:not(.toast)");
@@ -342,6 +351,7 @@ test("Back to the tab: asks when the S23 has read on since, not when it's behind
   test.setTimeout(90_000);
   const dropbox = await standIn(page, true);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(".cur-go");
   await expect.poll(() => pageText(page), { timeout: 30_000 }).toContain("truth universally acknowledged");
   // A page turned here, and saved.
@@ -367,6 +377,7 @@ test("Set as furthest read: a page turned before its Undo lapsed stays Web's pla
   test.setTimeout(90_000);
   const dropbox = await standIn(page, true);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(".cur-go");
   await expect.poll(() => pageText(page), { timeout: 30_000 }).toContain("truth universally acknowledged");
   const progression = async () => Number(await page.locator(".foot").getAttribute("data-progression"));
@@ -396,6 +407,7 @@ test("Mark as unread on a phone while the book is open here: to the start, nothi
   test.setTimeout(90_000);
   const dropbox = await standIn(page, true);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(".cur-go");
   await expect.poll(() => pageText(page), { timeout: 30_000 }).toContain("truth universally acknowledged");
   const uploads = () => dropbox.uploads.filter(u => u.path === EMMA_SYNC).length;
@@ -434,6 +446,7 @@ test("Stay holds when the book is opened again, until that device reads on (2026
   test.setTimeout(90_000);
   const dropbox = await standIn(page, true);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(".cur-go");
   await expect.poll(() => pageText(page), { timeout: 30_000 }).toContain("truth universally acknowledged");
   // Read here, in chapter 1.
@@ -479,15 +492,16 @@ test("A serial subscribed again: nothing from the subscription before shows, ask
   file.furthest = { ...file.positions.s23, set: false };
   dropbox.files[SYNC] = JSON.stringify(file);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(".hmark .ser");
-  // Before: Web's own place opens, kept in this browser, and the S23 is asked about.
+  // Before: Web's own place is kept in this browser, and the S23 is further on: the page goes there, nothing asked (2026-12-11).
   await expect(page.locator(".hhead > .hcont")).toContainText("Dungeon Cartographer");
   await page.click(`.scard[data-sid="${SERIAL}"]`);
   await page.click(".hpanel .bp-go");
-  await expect.poll(() => pageText(page), { timeout: 30_000 }).toContain("Chapter 100: North by Lantern");
+  await expect.poll(() => pageText(page), { timeout: 30_000 }).toContain("Chapter 212: North by Lantern");
   const prompt = page.locator(".msg:not(.toast)");
-  // A serial's place in the prompt: the chapter and how far into it, not the serial's share (2026-10-25).
-  await expect(prompt).toContainText("S23 is further on: Chapter 212 · 40%", { timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  await expect(prompt).toBeHidden();
   await expect.poll(() => page.evaluate(id => new Promise<unknown>(done => {
     const db = indexedDB.open("read-web", 1);
     db.onsuccess = () => { const got = db.result.transaction("values").objectStore("values").get(`place:${id}`); got.onsuccess = () => done(got.result ?? null); };
@@ -525,6 +539,7 @@ test("Choosing a cover: a link and a file in Home, the word in Office", async ({
   // The linked image, from its own site (images from https addresses are allowed, 2026-10-20).
   await page.route("https://example.com/cover.jpg", route => route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from(PNG, "base64") }));
   await page.goto("./");
+  await toTheLibrary(page);
   await expect(page.locator(".cur-now .cur-title")).toHaveText("Emma");
   await page.click(".cur-now .cur-title");
   await expect(page.locator(".hpanel")).toHaveClass(/\bopen\b/);
@@ -557,6 +572,7 @@ test("Choosing a cover: a link and a file in Home, the word in Office", async ({
 test("Office: Change cover under the panel's lines", async ({ page }) => {
   await standIn(page, false);
   await page.goto("./");
+  await toTheLibrary(page);
   await page.click(`.home .tr[data-id="${EMMA}"] .td:nth-child(1)`);
   await expect(page.locator(".hpanel .bp-title")).toHaveText("Emma");
   await expect(page.locator(".hpanel .cvpick")).toHaveCount(0);
@@ -566,3 +582,21 @@ test("Office: Change cover under the panel's lines", async ({ page }) => {
 
 /** A 2 × 3 PNG, red. */
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEElEQVR4nGM4Y2wMRAwoFABO+QctICjTzAAAAABJRU5ErkJggg==";
+
+test("Read.web arrives in what was read last, where the phone is, without asking (2026-12-11)", async ({ page }) => {
+  const dropbox = await standIn(page, false);
+  // Web read Emma long ago, in chapter 1; the S23 read on to chapter 3 since.
+  const file = JSON.parse(dropbox.files[EMMA_SYNC]);
+  const href = "OEBPS/Text/chapter 1.xhtml";
+  file.positions.web = { href, progression: 0.2, totalProgression: 0.1, timestamp: Date.now() - 3 * 86_400_000, deviceName: "Web", snippet: "", locator: { href, type: "application/xhtml+xml", title: "Chapter 1", locations: { progression: 0.2, totalProgression: 0.1 } } };
+  dropbox.files[EMMA_SYNC] = JSON.stringify(file);
+  s23Reads(dropbox, 3, 0.6);
+  await page.goto("./");
+  // Straight into the book, at the S23's chapter, and nothing asked.
+  await expect.poll(() => pageText(page), { timeout: 30_000 }).toContain("Chapter 3");
+  await page.waitForTimeout(1500);
+  await expect(page.locator(".msg:not(.toast)")).toBeHidden();
+  // Nothing written for Web until a page is turned.
+  expect(dropbox.uploads.filter(u => u.path === EMMA_SYNC)).toEqual([]);
+  expect(dropbox.errors).toEqual([]);
+});
